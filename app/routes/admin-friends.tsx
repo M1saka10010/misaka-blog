@@ -176,7 +176,7 @@ function ExistingFriendLink({ friend, updateResult }: { friend: FriendLink; upda
 
 export default function AdminFriends({ loaderData, actionData }: Route.ComponentProps) {
   return (
-    <AdminShell login={loaderData.session.github_login}>
+    <AdminShell login={loaderData.session.display_name}>
       <AdminPageHeader title="友情链接" description="管理公开展示的网站列表；默认从目标站读取 favicon.ico。" />
       {actionData?.error ? <p className="mb-5 border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionData.error}</p> : null}
       {actionData?.message ? <p className="mb-5 border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{actionData.message}</p> : null}

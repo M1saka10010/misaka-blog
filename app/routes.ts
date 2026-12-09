@@ -16,6 +16,8 @@ export default [
   route("robots.txt", "routes/robots-txt.ts"),
   route("llms.txt", "routes/llms-txt.ts"),
   route("admin/login", "routes/admin-login.tsx"),
+  route("auth/sso", "routes/auth-sso.ts"),
+  route("auth/sso/callback", "routes/auth-sso-callback.ts"),
   route("auth/github", "routes/auth-github.ts"),
   route("auth/github/callback", "routes/auth-github-callback.ts"),
   route("auth/logout", "routes/auth-logout.ts"),

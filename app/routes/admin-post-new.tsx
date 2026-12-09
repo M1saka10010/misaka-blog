@@ -42,5 +42,5 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function AdminPostNew({ loaderData, actionData }: Route.ComponentProps) {
-  return <AdminShell login={loaderData.session.github_login}><AdminPageHeader title="新建文章" description="先保存为草稿，确认排版后再发布。" />{actionData?.error ? <p className="mb-5 border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionData.error}</p> : null}<PostEditorForm availableTags={loaderData.availableTags} /></AdminShell>;
+  return <AdminShell login={loaderData.session.display_name}><AdminPageHeader title="新建文章" description="先保存为草稿，确认排版后再发布。" />{actionData?.error ? <p className="mb-5 border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionData.error}</p> : null}<PostEditorForm availableTags={loaderData.availableTags} /></AdminShell>;
 }

@@ -5,9 +5,11 @@ import { resolvePublicRequest } from "../app/server/public-request.server";
 declare global {
   interface CloudflareEnvironment {
     DB: D1Database;
-    GITHUB_OAUTH_CLIENT_ID: string;
-    GITHUB_OAUTH_CLIENT_SECRET: string;
-    GITHUB_ALLOWED_LOGIN: string;
+    SSO_CLIENT_ID?: string;
+    SSO_ALLOWED_SUBJECT?: string;
+    GITHUB_OAUTH_CLIENT_ID?: string;
+    GITHUB_OAUTH_CLIENT_SECRET?: string;
+    GITHUB_ALLOWED_LOGIN?: string;
     GITHUB_ALLOWED_USER_ID?: string;
     PUBLIC_SITE_URL?: string;
     TIMEZONE?: string;

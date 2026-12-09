@@ -245,6 +245,7 @@ describe("misaka-sso 登录", () => {
 
     const userinfoCall = fetchMock.mock.calls.find(([input]) => String(input) === discovery.userinfo_endpoint);
     expect(new Headers(userinfoCall?.[1]?.headers).get("Authorization")).toBe("Bearer access-token");
+    expect(fetchMock.mock.calls.every(([, init]) => init?.redirect === "manual")).toBe(true);
 
     const replay = await rejectedResponse(finishSsoLogin(request, login.env));
     expect(replay.status).toBe(400);
@@ -412,6 +413,23 @@ describe("misaka-sso 登录", () => {
     ));
     expect(response.status).toBe(401);
     expect(database.sessionRows).toHaveLength(0);
+  });
+
+  it("在 Workerd 中使用 manual 并拒绝 Discovery 重定向", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, {
+      status: 302,
+      headers: { Location: "https://attacker.example/discovery" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const database = createFakeDatabase();
+    const response = await rejectedResponse(beginSsoLogin(
+      new Request("https://blog.example.com/auth/sso"),
+      createEnvironment(database.db),
+    ));
+    expect(response.status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("manual");
+    expect(database.hasLoginAttempt()).toBe(false);
   });
 
   it("拒绝 issuer 不匹配的 Discovery 响应", async () => {

@@ -174,7 +174,7 @@ async function getSsoConfiguration(): Promise<SsoConfiguration> {
   try {
     response = await fetch(ssoDiscoveryUrl, {
       headers: { Accept: "application/json" },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
@@ -271,7 +271,7 @@ async function exchangeSsoCode(
         client_id: clientId,
         code_verifier: codeVerifier,
       }),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
@@ -299,7 +299,7 @@ async function fetchSigningKeys(url: string) {
   try {
     response = await fetch(url, {
       headers: { Accept: "application/json" },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
@@ -381,7 +381,7 @@ async function readSsoIdentity(configuration: SsoConfiguration, accessToken: str
   try {
     response = await fetch(configuration.userinfo_endpoint, {
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
   } catch {

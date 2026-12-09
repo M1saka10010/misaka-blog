@@ -43,7 +43,7 @@ export async function action({ request }: Route.ActionArgs) {
 
 export default function AdminTags({ loaderData, actionData }: Route.ComponentProps) {
   return (
-    <AdminShell login={loaderData.session.github_login}>
+    <AdminShell login={loaderData.session.display_name}>
       <AdminPageHeader title="标签" description="管理文章分类入口。删除标签不会删除文章。" />
       {actionData?.error ? <p className="mb-5 border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{actionData.error}</p> : null}
       <Form method="post" className="grid gap-3 border-y border-slate-200 bg-white p-5 sm:grid-cols-[1fr_1fr_auto]">

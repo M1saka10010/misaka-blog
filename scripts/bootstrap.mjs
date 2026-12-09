@@ -12,7 +12,17 @@ export async function bootstrap(env, { request = fetch, build, migrate, deploy, 
   if (env.EXISTING_D1_ID || !/^[\w-]{1,64}$/.test(name ?? '')) throw new Error('Set a new database name; D1_DATABASE_ID must be unset');
   if (!/^[a-f\d]{32}$/i.test(account ?? '') || !env.CLOUDFLARE_API_TOKEN) throw new Error('Check Cloudflare credentials');
   if (new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Set a canonical HTTPS PUBLIC_SITE_URL without a trailing slash');
-  if (!env.OAUTH_CLIENT_ID?.trim() || !env.OAUTH_CLIENT_SECRET?.trim() || !/^[\w-]+$/.test(env.ADMIN_LOGIN ?? '') || !/^[1-9]\d*$/.test(env.ADMIN_ID ?? '')) throw new Error('Set blog OAuth credentials and the allowed administrator login and numeric ID');
+  const ssoRequested = Boolean(env.SSO_CLIENT_ID?.trim() || env.SSO_ALLOWED_SUBJECT?.trim());
+  const ssoConfigured = Boolean(env.SSO_CLIENT_ID?.trim() && env.SSO_ALLOWED_SUBJECT?.trim());
+  const githubValues = [env.OAUTH_CLIENT_ID, env.OAUTH_CLIENT_SECRET, env.ADMIN_LOGIN, env.ADMIN_ID];
+  const githubRequested = githubValues.some(value => value?.trim());
+  const githubConfigured = Boolean(
+    env.OAUTH_CLIENT_ID?.trim() && env.OAUTH_CLIENT_SECRET?.trim()
+    && /^[\w-]+$/.test(env.ADMIN_LOGIN?.trim() ?? '') && /^[1-9]\d*$/.test(env.ADMIN_ID?.trim() ?? ''),
+  );
+  if ((ssoRequested && !ssoConfigured) || (githubRequested && !githubConfigured) || (!ssoConfigured && !githubConfigured)) {
+    throw new Error('Configure at least one complete SSO or GitHub login provider');
+  }
 
   async function api(path, body, allowMissing = false) {
     const response = await request(`https://api.cloudflare.com/client/v4/accounts/${account}/${path}`, {
@@ -32,12 +42,22 @@ export async function bootstrap(env, { request = fetch, build, migrate, deploy, 
   if (!Array.isArray(databases) || databases.length !== 0) throw new Error('Cannot confirm the database name is unused');
   const db = await api('d1/database', { name });
   if (db.name !== name || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(db.uuid ?? '')) throw new Error('Unexpected D1 creation response; inspect Cloudflare before retrying');
-  build(worker, { database_name: name, database_id: db.uuid }, {
-    PUBLIC_SITE_URL: origin, GITHUB_OAUTH_CLIENT_ID: env.OAUTH_CLIENT_ID, GITHUB_ALLOWED_LOGIN: env.ADMIN_LOGIN, GITHUB_ALLOWED_USER_ID: env.ADMIN_ID,
+  const vars = { PUBLIC_SITE_URL: origin };
+  if (ssoConfigured) Object.assign(vars, {
+    SSO_CLIENT_ID: env.SSO_CLIENT_ID.trim(), SSO_ALLOWED_SUBJECT: env.SSO_ALLOWED_SUBJECT.trim(),
   });
+  if (githubConfigured) Object.assign(vars, {
+    GITHUB_OAUTH_CLIENT_ID: env.OAUTH_CLIENT_ID.trim(),
+    GITHUB_ALLOWED_LOGIN: env.ADMIN_LOGIN.trim(),
+    GITHUB_ALLOWED_USER_ID: env.ADMIN_ID.trim(),
+  });
+  build(worker, { database_name: name, database_id: db.uuid }, vars);
   migrate();
   await requireNewWorker();
-  deploy({ GITHUB_OAUTH_CLIENT_SECRET: env.OAUTH_CLIENT_SECRET, SESSION_SECRET: randomBytes(48).toString('base64url') });
+  deploy({
+    ...(githubConfigured ? { GITHUB_OAUTH_CLIENT_SECRET: env.OAUTH_CLIENT_SECRET.trim() } : {}),
+    SESSION_SECRET: randomBytes(48).toString('base64url'),
+  });
   await check(origin);
 }
 

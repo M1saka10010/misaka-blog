@@ -36,7 +36,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export default function AdminIndex({ loaderData }: Route.ComponentProps) {
   return (
-    <AdminShell login={loaderData.session.github_login}>
+    <AdminShell login={loaderData.session.display_name}>
       <AdminPageHeader
         title="概览"
         description="从最近编辑的内容继续。"

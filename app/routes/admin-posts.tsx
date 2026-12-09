@@ -31,7 +31,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export default function AdminPosts({ loaderData }: Route.ComponentProps) {
   return (
-    <AdminShell login={loaderData.session.github_login}>
+    <AdminShell login={loaderData.session.display_name}>
       <AdminPageHeader title="文章" description={`共 ${loaderData.postData.totalPosts} 篇内容`} action={<Link to="/admin/posts/new" className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">新建文章</Link>} />
       {loaderData.deleted ? <p className="mb-5 border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">文章已删除。</p> : null}
       <div className="overflow-x-auto border-y border-slate-200 bg-white">

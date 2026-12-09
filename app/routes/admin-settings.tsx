@@ -175,7 +175,7 @@ function BackgroundSettings({ settings }: { settings: SettingsRow }) {
 export default function AdminSettings({ loaderData, actionData }: Route.ComponentProps) {
   const settings = loaderData.settings;
   return (
-    <AdminShell login={loaderData.session.github_login}>
+    <AdminShell login={loaderData.session.display_name}>
       <AdminPageHeader title="站点设置" description={loaderData.saved ? "设置已保存。" : "个人资料、背景与公开站点信息。"} />
       {actionData?.error ? <div role="alert" className="mb-6 border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{actionData.error}</div> : null}
       <Form method="post" className="space-y-10">

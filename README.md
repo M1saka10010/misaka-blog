@@ -9,7 +9,7 @@
 - RSS 订阅（`/feed.xml`）与站点地图（`/sitemap.xml`）。
 - 文章页标题锚点、代码块复制按钮、外链新标签标记、上下篇导航和阅读进度。
 - Milkdown 富文本编辑器，Markdown 作为文章源数据。
-- GitHub OAuth 单管理员登录。
+- misaka-sso（OpenID Connect 授权码 + PKCE）与 GitHub OAuth 双提供方单管理员登录，可分别启用。
 - 后台管理文章、标签、友情链接和站点设置。
 - 背景、头像和正文图片使用外部 HTTPS 图床链接；背景支持主色占位与淡入。
 - 友情链接默认读取目标站点的 `/favicon.ico`。
@@ -79,13 +79,17 @@ cp .dev.vars.example .dev.vars
 填写 `.dev.vars`：
 
 ```dotenv
-GITHUB_OAUTH_CLIENT_ID="本地 GitHub OAuth Client ID"
-GITHUB_OAUTH_CLIENT_SECRET="本地 GitHub OAuth Client Secret"
+SSO_CLIENT_ID="misaka-sso 应用的 Client ID"
+SSO_ALLOWED_SUBJECT="允许登录账号的 OIDC sub"
+GITHUB_OAUTH_CLIENT_ID="GitHub OAuth Client ID"
+GITHUB_OAUTH_CLIENT_SECRET="GitHub OAuth Client Secret"
 GITHUB_ALLOWED_LOGIN="允许登录的 GitHub 用户名"
 GITHUB_ALLOWED_USER_ID="GitHub 数字用户 ID"
 TIMEZONE="Asia/Shanghai"
 SESSION_SECRET="至少 32 字节的随机值"
 ```
+
+可以只配置一种登录方式，也可以同时配置两种。某个提供方未配置或配置不完整时，登录页不会显示其入口；至少完整配置一种才能登录。
 
 初始化本地 D1 并启动开发服务器：
 
@@ -94,17 +98,18 @@ npm run db:migrate:local
 npm run dev
 ```
 
-本地 GitHub OAuth App 回调地址：
+本地登录回调地址：
 
 ```text
-http://localhost:5173/auth/github/callback
+misaka-sso: http://localhost:5173/auth/sso/callback
+GitHub:     http://localhost:5173/auth/github/callback
 ```
 
 本项目使用两类本地环境文件：
 
 | 文件 | 用途 | 是否提交 |
 | --- | --- | --- |
-| `.dev.vars` | 博客本地运行所需的 GitHub OAuth 与会话变量 | 否 |
+| `.dev.vars` | 博客本地运行所需的 SSO、GitHub OAuth 与会话变量 | 否 |
 | `.wrangler.env` | Wrangler 部署所需的 Cloudflare API Token 与 Account ID | 否 |
 | `.dev.vars.example` / `.wrangler.env.example` | 配置模板 | 是 |
 
@@ -194,51 +199,55 @@ npm run deploy
 
 `npm run deploy` 会先执行 React Router 生产构建，再通过 Wrangler 上传 Worker 服务端代码和浏览器静态资源。
 
-首次部署时 GitHub OAuth 尚未配置是正常的。部署成功后，终端会显示类似地址：
+首次部署时尚未配置任何登录方式是正常的。部署成功后，终端会显示类似地址：
 
 ```text
 https://misaka-blog.<你的-workers子域>.workers.dev
 ```
 
-### 6. 创建生产 GitHub OAuth App
+### 6. 配置生产登录方式
 
-在 GitHub 中进入：
+可以只启用 misaka-sso 或 GitHub，也可以同时保留两者作为互为备用的登录入口。
+
+#### misaka-sso
+
+在 misaka-sso 的[新增应用](https://sso.misaka.ren/admin/clients/new)页面设置唯一的 Client ID、应用名称和完整回调 URL。应用使用 public client，不需要 Client Secret。
+
+使用首次部署得到的 Workers 域名登记回调：
 
 ```text
-Settings → Developer settings → OAuth Apps → New OAuth App
+https://misaka-blog.<你的-workers子域>.workers.dev/auth/sso/callback
 ```
 
-使用首次部署得到的 Workers 域名：
+回调必须与登记值完全一致。如果部署后修改了域名，需要同步更新 misaka-sso 应用的回调地址。
+
+将允许登录账号的 OIDC `sub` 填入 `SSO_ALLOWED_SUBJECT`。`sub` 是稳定用户标识，不是用户名或邮箱，可从该账号的 UserInfo 响应中读取；不要改用 `role` 或邮箱作为后台授权主键。
+
+#### GitHub OAuth
+
+在 GitHub 的 **Settings → Developer settings → OAuth Apps** 中创建应用，登记回调：
 
 ```text
-Homepage URL:
-https://misaka-blog.<你的-workers子域>.workers.dev
-
-Authorization callback URL:
 https://misaka-blog.<你的-workers子域>.workers.dev/auth/github/callback
 ```
 
-如果部署后修改了域名，需要同步更新 OAuth App 的回调地址。
-
-GitHub 数字用户 ID 可以通过以下地址查询：
-
-```text
-https://api.github.com/users/<你的GitHub用户名>
-```
-
-响应中的 `id` 即为 `GITHUB_ALLOWED_USER_ID`。
+将 Client ID 填入 `GITHUB_OAUTH_CLIENT_ID`，Client Secret 存入同名 Cloudflare Secret。`GITHUB_ALLOWED_LOGIN` 设置允许登录的用户名；建议同时设置 `GITHUB_ALLOWED_USER_ID` 为对应数字用户 ID，避免用户名变更影响授权判断。
 
 ### 7. 配置 Worker 运行时变量
 
 非敏感变量可以在 Cloudflare 控制台的 Worker Variables 中添加：
 
 ```text
+SSO_CLIENT_ID
+SSO_ALLOWED_SUBJECT
 GITHUB_OAUTH_CLIENT_ID
 GITHUB_ALLOWED_LOGIN
 GITHUB_ALLOWED_USER_ID
 PUBLIC_SITE_URL
 TIMEZONE
 ```
+
+不需要的登录提供方应整组留空。SSO 需要 `SSO_CLIENT_ID` 和 `SSO_ALLOWED_SUBJECT`；GitHub 入口需要 Client ID、Client Secret 和 `GITHUB_ALLOWED_LOGIN`，数字 ID 为可选的额外限制。
 
 这些是博客运行时变量，与 `.wrangler.env` 中的 Wrangler 部署凭据不同。
 使用反向代理或自定义域名时，将 `PUBLIC_SITE_URL` 设置为公开站点 Origin，例如
@@ -248,8 +257,9 @@ TIMEZONE
 敏感值使用 Wrangler Secret：
 
 ```bash
-npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET --env-file .wrangler.env
 npx wrangler secret put SESSION_SECRET --env-file .wrangler.env
+# 仅启用 GitHub 登录时需要：
+npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET --env-file .wrangler.env
 ```
 
 可以生成随机会话密钥：
@@ -285,21 +295,24 @@ https://misaka-blog.<你的-workers子域>.workers.dev/admin/login
 
 ### 首次上线：手动运行 Bootstrap（无需本地 Wrangler）
 
-新实例可以用此流程代替上面的本地初始化；已有博客跳过 Bootstrap，继续使用 Deploy。博客后台仍使用自己的 GitHub OAuth App，没有接入 SSO。
+新实例可以用此流程代替上面的本地初始化；已有博客跳过 Bootstrap，继续使用 Deploy。博客后台支持 misaka-sso 与 GitHub OAuth，可配置任意一种或同时配置两种。
 
-1. 在 GitHub 创建 `production` Environment，将部署分支限制为 `main`。先确定公开 HTTPS 源（首次推荐已启用的 `workers.dev` 子域），创建 GitHub OAuth App，回调填 `<PUBLIC_SITE_URL>/auth/github/callback`。
+1. 在 GitHub 创建 `production` Environment，将部署分支限制为 `main`。先确定公开 HTTPS 源（首次推荐已启用的 `workers.dev` 子域），再按选用的登录方式创建应用：misaka-sso 回调填 `<PUBLIC_SITE_URL>/auth/sso/callback`，GitHub 回调填 `<PUBLIC_SITE_URL>/auth/github/callback`。
 2. 在该 Environment 配置以下值。首次运行前**不要设置 `D1_DATABASE_ID`**。
 
    | 位置 | 名称 | 用途 |
    | --- | --- | --- |
    | Secrets | `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` | 目标账户的部署凭据，权限见下表 |
-   | Secrets | `BLOG_OAUTH_CLIENT_SECRET` | GitHub OAuth App 的 Client Secret，仅首次交给 Worker |
    | Variables | `WORKER_NAME`、`D1_DATABASE_NAME`、`PUBLIC_SITE_URL` | 未使用的资源名和公开 HTTPS 源，无末尾斜杠 |
-   | Variables | `BLOG_OAUTH_CLIENT_ID` | GitHub OAuth App 的 Client ID |
-   | Variables | `BLOG_ADMIN_LOGIN`、`BLOG_ADMIN_ID` | 唯一允许登录后台的 GitHub 用户名和数字 ID，两者都必填 |
+   | Variables | `BLOG_SSO_CLIENT_ID`、`BLOG_SSO_ALLOWED_SUBJECT` | 可选 SSO 组：Client ID 与允许登录的 OIDC `sub`，两者同时填写 |
+   | Secrets | `BLOG_OAUTH_CLIENT_SECRET` | 可选 GitHub 组：OAuth App 的 Client Secret，仅首次交给 Worker |
+   | Variables | `BLOG_OAUTH_CLIENT_ID` | 可选 GitHub 组：OAuth App 的 Client ID |
+   | Variables | `BLOG_ADMIN_LOGIN`、`BLOG_ADMIN_ID` | 可选 GitHub 组：允许登录的用户名和数字 ID，整组填写 |
 
-3. 工作流进入默认分支后，打开 **Actions → Bootstrap → Run workflow**，选择 `main` 并输入完整 Worker 名称确认。它会新建 D1、用返回的 ID 构建博客、执行迁移，再随 Worker 部署 OAuth 配置及随机生成的 `SESSION_SECRET`，检查 `/` 和 `/admin/login`。不导入文章，不改 DNS。使用自定义域名时须自行完成绑定，页面检查才会通过。
-4. 从 Cloudflare 控制台复制新 D1 的 UUID，存入 `production` 的 `D1_DATABASE_ID` Secret，之后使用 Deploy。用指定的 GitHub 账号完成一次后台登录；确认成功后可移除 GitHub 中仅首次使用的 `BLOG_OAUTH_CLIENT_SECRET`，不会移除 Cloudflare 中的密钥。
+   至少填写一个完整登录组；任意一组只填写部分变量都会使 Bootstrap 停止。两组同时填写时会配置两个登录入口。
+
+3. 工作流进入默认分支后，打开 **Actions → Bootstrap → Run workflow**，选择 `main` 并输入完整 Worker 名称确认。它会新建 D1、用返回的 ID 构建博客、执行迁移，再随 Worker 部署已配置的登录方式及随机生成的 `SESSION_SECRET`，检查 `/` 和 `/admin/login`。不导入文章，不改 DNS。使用自定义域名时须自行完成绑定，页面检查才会通过。
+4. 从 Cloudflare 控制台复制新 D1 的 UUID，存入 `production` 的 `D1_DATABASE_ID` Secret，之后使用 Deploy。用已配置账号完成一次后台登录；misaka-sso 不需要 Client Secret，GitHub Secret 在部署后仍保留在 Cloudflare。
 
 Bootstrap 与 Deploy 共用生产发布锁。发现同名 Worker、数据库或无法确认资源不存在时停止；不要在运行期间从控制台或其他仓库并行创建资源。首次无旧版本可回滚：若中途失败，已创建的资源会保留，请在 Cloudflare 核对后仅补全缺失步骤；不要删除数据库或重跑以覆盖现有实例。
 
@@ -314,7 +327,7 @@ Bootstrap 与 Deploy 共用生产发布锁。发现同名 Worker、数据库或�
    | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID |
    | `D1_DATABASE_ID` | 自己的 D1 Database ID，仅存 Secret，不提交到仓库 |
 
-   CI 不读取本地 `.wrangler.env`，不要上传这个文件。OAuth Secret 和 `SESSION_SECRET` 继续保存在 Cloudflare，不需要复制到 GitHub。
+   CI 不读取本地 `.wrangler.env`，不要上传这个文件。`SESSION_SECRET` 和可选的 GitHub OAuth Secret 继续保存在 Cloudflare，不需要复制到 GitHub。
 3. 在同一个 `production` Environment 的 Variables 中添加：
 
    | Variable | 内容 |
@@ -347,7 +360,7 @@ Bootstrap 与 Deploy 共用生产发布锁。发现同名 Worker、数据库或�
 4. 部署 Worker，并检查公开首页与后台登录页的 HTTP 200。
 5. 迁移、部署或页面检查失败时自动恢复：若尝试过部署，先回滚到记录的 Worker 版本并核验，再将 D1 恢复到 bookmark；迁移失败且尚未部署时仅恢复 D1。一个恢复操作失败不会阻止尝试另一个，恢复异常会明确报告为需要人工介入。
 
-**自动回溯会撤销 bookmark 之后的所有数据库写入，包括发布期间新增的文章或设置，即使本次没有新 migration。** 发布期间建议暂停后台编辑。页面检查的网络故障也可能触发回溯。恢复后的 bookmark 和可撤销该次恢复的 `previous_bookmark` 会写入运行摘要；恢复成功仍将此次发布标记为失败，避免掩盖原始问题。恢复后检查数据库查询及公开页面，但 HTTP 检查不代替完整 OAuth 登录或数据完整性验证。
+**自动回溯会撤销 bookmark 之后的所有数据库写入，包括发布期间新增的文章或设置，即使本次没有新 migration。** 发布期间建议暂停后台编辑。页面检查的网络故障也可能触发回溯。恢复后的 bookmark 和可撤销该次恢复的 `previous_bookmark` 会写入运行摘要；恢复成功仍将此次发布标记为失败，避免掩盖原始问题。恢复后检查数据库查询及公开页面，但 HTTP 检查不代替完整登录流程或数据完整性验证。
 
 首次部署没有旧 Worker 版本可恢复，必须先按上文通过 Bootstrap 或本地 Wrangler 完成初始化部署；自动流程遇到无旧版本、多版本分流、无法读取恢复点等情况，会在迁移前停止。自动恢复不是事务：Worker 和 D1 之间存在短暂不一致窗口，Cloudflare API 不可用、Runner 丢失、人工取消或 job 总超时都可能阻止恢复完成，此时必须使用日志中的恢复点人工处理。
 
